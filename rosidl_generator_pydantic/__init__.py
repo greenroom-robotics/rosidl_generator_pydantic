@@ -370,9 +370,7 @@ def _get_import_statements(
         module_name = convert_camel_case_to_lower_case_underscore(type_.name)
         if is_firstparty:
             # Same package: relative import
-            results.append(
-                (f"from ._{module_name} import {type_.name}", True)
-            )
+            results.append((f"from ._{module_name} import {type_.name}", True))
         else:
             # Cross-package: absolute import of specific module
             pkg = type_.namespaces[0]
