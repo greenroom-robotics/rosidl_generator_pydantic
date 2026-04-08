@@ -278,6 +278,42 @@ def no_matching_field_msg() -> Message:
 
 
 @pytest.fixture
+def prefix_constants_msg() -> Message:
+    """A message with multiple fields and prefix-named constants (windlass-style)."""
+    return make_message(
+        ["my_pkg", "msg"],
+        "WindlassMsg",
+        [
+            make_member("uint8", "sid"),
+            make_member("uint8", "direction"),
+            make_member("uint8", "speed_type"),
+        ],
+        constants=[
+            Constant("DIRECTION_OFF", BasicType("uint8"), 0),
+            Constant("DIRECTION_DOWN", BasicType("uint8"), 1),
+            Constant("DIRECTION_UP", BasicType("uint8"), 2),
+            Constant("SPEED_TYPE_SINGLE", BasicType("uint8"), 0),
+            Constant("SPEED_TYPE_DUAL", BasicType("uint8"), 1),
+        ],
+    )
+
+
+@pytest.fixture
+def string_constant_msg() -> Message:
+    """A message with string constants (e.g., mode names)."""
+    return make_message(
+        ["my_pkg", "msg"],
+        "ModeMsg",
+        [Member(UnboundedString(), "mode")],
+        constants=[
+            Constant("MODE_NONE", UnboundedString(), "none"),
+            Constant("MODE_MANEUVER", UnboundedString(), "maneuver"),
+            Constant("MODE_MAX", UnboundedString(), "max"),
+        ],
+    )
+
+
+@pytest.fixture
 def simple_srv() -> Service:
     """A service with basic request/response."""
     return make_service(

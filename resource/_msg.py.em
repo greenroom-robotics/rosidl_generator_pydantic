@@ -48,7 +48,7 @@ for member in message.structure.members:
     if member.name in enum_field_map:
         enum_constants = enum_field_map[member.name]
         pydantic_type = to_pydantic_enum_type(enum_constants)
-        default_expr = to_pydantic_enum_default(enum_constants, member.type)
+        default_expr = to_pydantic_enum_default(enum_constants, member.type, member.name)
     else:
         pydantic_type = to_pydantic_type(current_namespace, defined_classes, member.type)
         default_expr = to_pydantic_default_with_constraints(current_namespace, defined_classes, member.type)
@@ -80,7 +80,7 @@ class @(msg_name)(BaseModel):
 
 @[for constant in message.constants]@
 @{const_type = to_pydantic_type(current_namespace, defined_classes, constant.type)}@
-    @(constant.name): typing.ClassVar[@(const_type)] = @(constant.value)
+    @(constant.name): typing.ClassVar[@(const_type)] = @(repr(constant.value))
 @[end for]@
 @[end if]@
 @[if len(members) > 0]@

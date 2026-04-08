@@ -157,14 +157,21 @@ def generate(generator_arguments_file: str) -> List[str]:
         idl_file = parse_idl_file(locator)
         idl_content.elements += idl_file.content.elements
 
+    # Create __init__.py in the output directory itself (the pydantic/ package root)
+    output_dir = args["output_dir"]
+    pydantic_init = os.path.join(output_dir, "__init__.py")
+    if not os.path.exists(pydantic_init):
+        with open(pydantic_init, "w") as f:
+            pass
+
     for subfolder in modules.keys():
-        with open(os.path.join(args["output_dir"], subfolder, "__init__.py"), "w") as f:
+        with open(os.path.join(output_dir, subfolder, "__init__.py"), "w") as f:
             for idl_stem in sorted(modules[subfolder]):
                 module_name = "_{}".format(
                     convert_camel_case_to_lower_case_underscore(idl_stem)
                 )
                 f.write(
-                    f"from {package_name}.pydantic.{subfolder}.{module_name} import "
+                    f"from .{module_name} import "
                     f"{idl_stem} as {idl_stem}  # noqa: F401\n"
                 )
 
@@ -421,37 +428,106 @@ def append_import_statements_srv(
     )
 
 
+def _constant_matches_field(constant_name: str, field_name: str) -> bool:
+    """Check if a constant name is prefixed by a field name (in UPPER_CASE convention).
+
+    E.g., constant "WINDLASS_DIRECTION_CONTROL_OFF" matches field "windlass_direction_control"
+    because the constant starts with "WINDLASS_DIRECTION_CONTROL_".
+    """
+    prefix = field_name.upper() + "_"
+    return constant_name.startswith(prefix)
+
+
+def _strip_field_prefix(constant_name: str, field_name: str) -> str:
+    """Strip the field name prefix from a constant name to get the short enum label.
+
+    E.g., ("WINDLASS_DIRECTION_CONTROL_OFF", "windlass_direction_control") -> "OFF"
+    """
+    prefix = field_name.upper() + "_"
+    if constant_name.startswith(prefix):
+        return constant_name[len(prefix) :]
+    return constant_name
+
+
+def _types_compatible(constant_type: AbstractType, member_type: AbstractType) -> bool:
+    """Check if a constant's type is compatible with a member field's type."""
+    if isinstance(constant_type, BasicType) and isinstance(member_type, BasicType):
+        return constant_type.typename == member_type.typename
+    if isinstance(constant_type, AbstractGenericString) and isinstance(
+        member_type, AbstractGenericString
+    ):
+        return True
+    return False
+
+
 def get_enum_field_mapping(msg: Message) -> Dict[str, List[Constant]]:
     """Map member field names to their associated constants for Literal type generation.
 
-    Groups constants by BasicType.typename, then assigns each group to a member
-    field if exactly one non-array, non-sequence member shares that typename.
+    Uses naming convention: a constant whose name starts with a field's UPPER_CASE name
+    (e.g., WINDLASS_DIRECTION_CONTROL_OFF for field windlass_direction_control) is assigned
+    to that field, provided their types are compatible.
+
+    Falls back to grouping by type when there's exactly one field of that type.
     """
     if msg.structure is None or msg.structure.members is None:
         return {}
     if not hasattr(msg, "constants") or not msg.constants:
         return {}
 
-    # Group constants by their BasicType typename
-    groups: Dict[str, List[Constant]] = {}
-    for constant in msg.constants:
-        if isinstance(constant.type, BasicType):
-            groups.setdefault(constant.type.typename, []).append(constant)
+    # Get non-array, non-sequence member fields
+    fields = [
+        m
+        for m in msg.structure.members
+        if not isinstance(m.type, (Array, AbstractSequence))
+    ]
 
-    if not groups:
-        return {}
-
+    # First pass: match constants to fields by naming convention
     result: Dict[str, List[Constant]] = {}
-    for typename, constants in groups.items():
-        # Find non-array, non-sequence members with matching BasicType
-        matching_fields = [
-            m
-            for m in msg.structure.members
-            if isinstance(m.type, BasicType) and m.type.typename == typename
-        ]
-        if len(matching_fields) == 1:
-            sorted_constants = sorted(constants, key=lambda c: c.value)
-            result[matching_fields[0].name] = sorted_constants
+    unmatched: List[Constant] = []
+
+    for constant in msg.constants:
+        matched = False
+        for field in fields:
+            if _constant_matches_field(constant.name, field.name) and _types_compatible(
+                constant.type, field.type
+            ):
+                result.setdefault(field.name, []).append(constant)
+                matched = True
+                break
+        if not matched:
+            unmatched.append(constant)
+
+    # Second pass: for unmatched constants, fall back to type-based grouping
+    # Group unmatched constants by type key
+    type_groups: Dict[str, List[Constant]] = {}
+    for constant in unmatched:
+        if isinstance(constant.type, BasicType):
+            type_groups.setdefault(constant.type.typename, []).append(constant)
+        elif isinstance(constant.type, AbstractGenericString):
+            type_groups.setdefault("string", []).append(constant)
+
+    for type_key, constants in type_groups.items():
+        # Find fields of this type that don't already have prefix-matched constants
+        if type_key == "string":
+            candidates = [
+                m
+                for m in fields
+                if isinstance(m.type, AbstractGenericString) and m.name not in result
+            ]
+        else:
+            candidates = [
+                m
+                for m in fields
+                if isinstance(m.type, BasicType)
+                and m.type.typename == type_key
+                and m.name not in result
+            ]
+        if len(candidates) == 1:
+            result.setdefault(candidates[0].name, []).extend(constants)
+
+    # Sort constants by value for deterministic output
+    for field_name in result:
+        result[field_name] = sorted(result[field_name], key=lambda c: c.value)
 
     return result
 
@@ -462,9 +538,14 @@ def to_pydantic_enum_type(constants: List[Constant]) -> str:
     return "typing.Literal[{}]".format(values)
 
 
-def to_pydantic_enum_default(constants: List[Constant], type_: AbstractType) -> str:
+def to_pydantic_enum_default(
+    constants: List[Constant], type_: AbstractType, field_name: str = ""
+) -> str:
     """Generate a Field() expression with enumNames for a Literal-typed enum field."""
-    names = [c.name for c in constants]
+    names = [
+        _strip_field_prefix(c.name, field_name) if field_name else c.name
+        for c in constants
+    ]
     values = [c.value for c in constants]
 
     # Use the type's natural default if it's a valid enum value, otherwise first constant

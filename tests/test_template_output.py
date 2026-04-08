@@ -56,7 +56,9 @@ def render_msg_class(message: Message, defined_classes: Set[str]) -> str:
         if member.name in enum_field_map:
             enum_constants = enum_field_map[member.name]
             pydantic_type = to_pydantic_enum_type(enum_constants)
-            default_expr = to_pydantic_enum_default(enum_constants, member.type)
+            default_expr = to_pydantic_enum_default(
+                enum_constants, member.type, member.name
+            )
         else:
             pydantic_type = to_pydantic_type(
                 current_namespace, defined_classes, member.type
@@ -80,7 +82,7 @@ def render_msg_class(message: Message, defined_classes: Set[str]) -> str:
                 current_namespace, defined_classes, constant.type
             )
             lines.append(
-                f"    {constant.name}: typing.ClassVar[{const_type}] = {constant.value}"
+                f"    {constant.name}: typing.ClassVar[{const_type}] = {repr(constant.value)}"
             )
 
     # Fields
@@ -242,6 +244,32 @@ class TestConstantMsgOutput:
                 def from_msg(cls, msg: my_pkg.msg.MultiGroupMsg) -> MultiGroupMsg:
                     return cls(
                         status=msg.status,
+                        mode=msg.mode,
+                    )""")
+        assert output == expected
+
+
+class TestStringConstantMsgOutput:
+    def test_string_constant_msg(self, string_constant_msg: Message) -> None:
+        output = render_msg_class(string_constant_msg, {"ModeMsg"})
+        expected = textwrap.dedent("""\
+            class ModeMsg(BaseModel):
+                model_config = ConfigDict(arbitrary_types_allowed=True)
+
+                MODE_NONE: typing.ClassVar[str] = 'none'
+                MODE_MANEUVER: typing.ClassVar[str] = 'maneuver'
+                MODE_MAX: typing.ClassVar[str] = 'max'
+
+                mode: typing.Literal['maneuver', 'max', 'none'] = Field(default='maneuver', json_schema_extra={"enumNames": ['MANEUVER', 'MAX', 'NONE']})
+
+                def to_msg(self) -> my_pkg.msg.ModeMsg:
+                    msg = my_pkg.msg.ModeMsg()
+                    msg.mode = self.mode
+                    return msg
+
+                @classmethod
+                def from_msg(cls, msg: my_pkg.msg.ModeMsg) -> ModeMsg:
+                    return cls(
                         mode=msg.mode,
                     )""")
         assert output == expected

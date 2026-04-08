@@ -9,9 +9,12 @@ from rosidl_parser.definition import (
     Member,
     Message,
     UnboundedSequence,
+    UnboundedString,
 )
 
 from rosidl_generator_pydantic import (
+    _constant_matches_field,
+    _strip_field_prefix,
     get_enum_field_mapping,
     to_pydantic_enum_default,
     to_pydantic_enum_type,
@@ -179,3 +182,147 @@ class TestToPydanticEnumDefault:
         ]
         result = to_pydantic_enum_default(constants, BasicType("uint8"))
         assert "['FIRST', 'SECOND', 'THIRD']" in result
+
+
+# ---------------------------------------------------------------------------
+# String constant support
+# ---------------------------------------------------------------------------
+
+
+class TestStringEnumMapping:
+    """Tests for string constant enum mapping."""
+
+    def test_string_constants_map_to_string_field(
+        self, string_constant_msg: Message
+    ) -> None:
+        mapping = get_enum_field_mapping(string_constant_msg)
+        assert "mode" in mapping
+        assert len(mapping["mode"]) == 3
+        names = [c.name for c in mapping["mode"]]
+        assert "MODE_NONE" in names
+        assert "MODE_MANEUVER" in names
+        assert "MODE_MAX" in names
+
+    def test_string_enum_type_uses_literal(self) -> None:
+        constants = [
+            Constant("A", UnboundedString(), "alpha"),
+            Constant("B", UnboundedString(), "beta"),
+        ]
+        result = to_pydantic_enum_type(constants)
+        assert result == "typing.Literal['alpha', 'beta']"
+
+    def test_string_enum_default_uses_first_constant(self) -> None:
+        constants = [
+            Constant("A", UnboundedString(), "alpha"),
+            Constant("B", UnboundedString(), "beta"),
+        ]
+        result = to_pydantic_enum_default(constants, UnboundedString())
+        # Empty string '' is not in values, so first constant is used
+        assert "default='alpha'" in result
+        assert "enumNames" in result
+
+    def test_string_enum_expression_is_valid_python(self) -> None:
+        constants = [
+            Constant("A", UnboundedString(), "alpha"),
+            Constant("B", UnboundedString(), "beta"),
+        ]
+        expr = to_pydantic_enum_default(constants, UnboundedString())
+        compile(expr, "<test>", "eval")
+
+
+# ---------------------------------------------------------------------------
+# Prefix matching helpers
+# ---------------------------------------------------------------------------
+
+
+class TestConstantMatchesField:
+    """Tests for _constant_matches_field."""
+
+    def test_exact_prefix_match(self) -> None:
+        assert _constant_matches_field("DIRECTION_OFF", "direction")
+
+    def test_multi_word_field(self) -> None:
+        assert _constant_matches_field(
+            "WINDLASS_DIRECTION_CONTROL_OFF", "windlass_direction_control"
+        )
+
+    def test_no_match(self) -> None:
+        assert not _constant_matches_field("SPEED_TYPE_SINGLE", "direction")
+
+    def test_partial_overlap_not_match(self) -> None:
+        # "DIRECTION" doesn't start with "DIRECTION_CONTROL_"
+        assert not _constant_matches_field("DIRECTION_OFF", "direction_control")
+
+    def test_field_name_is_prefix_of_constant(self) -> None:
+        assert _constant_matches_field("MODE_NONE", "mode")
+
+
+class TestStripFieldPrefix:
+    """Tests for _strip_field_prefix."""
+
+    def test_strips_prefix(self) -> None:
+        assert _strip_field_prefix("DIRECTION_OFF", "direction") == "OFF"
+
+    def test_strips_multi_word_prefix(self) -> None:
+        assert (
+            _strip_field_prefix(
+                "WINDLASS_DIRECTION_CONTROL_UP", "windlass_direction_control"
+            )
+            == "UP"
+        )
+
+    def test_no_prefix_returns_full_name(self) -> None:
+        assert _strip_field_prefix("SOMETHING_ELSE", "direction") == "SOMETHING_ELSE"
+
+    def test_multi_word_suffix(self) -> None:
+        assert (
+            _strip_field_prefix("SPEED_TYPE_DUAL_SPEED", "speed_type") == "DUAL_SPEED"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Prefix-based field mapping
+# ---------------------------------------------------------------------------
+
+
+class TestPrefixBasedMapping:
+    """Tests for prefix-based constant-to-field mapping."""
+
+    def test_prefix_matches_multiple_groups(
+        self, prefix_constants_msg: Message
+    ) -> None:
+        mapping = get_enum_field_mapping(prefix_constants_msg)
+        assert "direction" in mapping
+        assert "speed_type" in mapping
+        # sid has no matching constants
+        assert "sid" not in mapping
+
+    def test_prefix_match_values(self, prefix_constants_msg: Message) -> None:
+        mapping = get_enum_field_mapping(prefix_constants_msg)
+        assert [c.value for c in mapping["direction"]] == [0, 1, 2]
+        assert [c.value for c in mapping["speed_type"]] == [0, 1]
+
+    def test_prefix_match_names(self, prefix_constants_msg: Message) -> None:
+        mapping = get_enum_field_mapping(prefix_constants_msg)
+        assert [c.name for c in mapping["direction"]] == [
+            "DIRECTION_OFF",
+            "DIRECTION_DOWN",
+            "DIRECTION_UP",
+        ]
+
+    def test_enum_default_uses_short_names(self) -> None:
+        constants = [
+            Constant("DIRECTION_OFF", BasicType("uint8"), 0),
+            Constant("DIRECTION_DOWN", BasicType("uint8"), 1),
+            Constant("DIRECTION_UP", BasicType("uint8"), 2),
+        ]
+        result = to_pydantic_enum_default(constants, BasicType("uint8"), "direction")
+        assert "['OFF', 'DOWN', 'UP']" in result
+
+    def test_enum_default_without_field_name_uses_full_names(self) -> None:
+        constants = [
+            Constant("DIRECTION_OFF", BasicType("uint8"), 0),
+            Constant("DIRECTION_DOWN", BasicType("uint8"), 1),
+        ]
+        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        assert "['DIRECTION_OFF', 'DIRECTION_DOWN']" in result

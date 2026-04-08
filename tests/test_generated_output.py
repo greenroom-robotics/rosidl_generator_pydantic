@@ -656,3 +656,52 @@ class TestGeneratedEnumSchema:
         json_str = original.model_dump_json()
         restored = ns["StatusMsg"].model_validate_json(json_str)
         assert restored.status == 1
+
+
+class TestGeneratedStringEnumSchema:
+    """Verify string Literal-typed enum fields work correctly."""
+
+    def _build_string_enum_ns(self) -> Dict[str, Any]:
+        source = build_model_source(
+            "ModeMsg",
+            [
+                (
+                    "mode",
+                    "typing.Literal['maneuver', 'max', 'none']",
+                    "Field(default='maneuver', json_schema_extra={'enumNames': ['MANEUVER', 'MAX', 'NONE']})",
+                ),
+            ],
+            constants=[
+                ("MODE_NONE", "str", "'none'"),
+                ("MODE_MANEUVER", "str", "'maneuver'"),
+                ("MODE_MAX", "str", "'max'"),
+            ],
+        )
+        ns = exec_model(source)
+        ns["ModeMsg"].model_rebuild(_types_namespace=ns)
+        return ns
+
+    def test_schema_has_string_enum_and_names(self) -> None:
+        ns = self._build_string_enum_ns()
+        schema = ns["ModeMsg"].model_json_schema()
+        prop = schema["properties"]["mode"]
+        assert prop["enum"] == ["maneuver", "max", "none"]
+        assert prop["enumNames"] == ["MANEUVER", "MAX", "NONE"]
+
+    def test_rejects_invalid_string(self) -> None:
+        ns = self._build_string_enum_ns()
+        with pytest.raises(ns["ValidationError"]):
+            ns["ModeMsg"](mode="invalid")
+
+    def test_accepts_valid_strings(self) -> None:
+        ns = self._build_string_enum_ns()
+        assert ns["ModeMsg"](mode="none").mode == "none"
+        assert ns["ModeMsg"](mode="maneuver").mode == "maneuver"
+        assert ns["ModeMsg"](mode="max").mode == "max"
+
+    def test_serialization_round_trip(self) -> None:
+        ns = self._build_string_enum_ns()
+        original = ns["ModeMsg"](mode="none")
+        data = original.model_dump()
+        restored = ns["ModeMsg"].model_validate(data)
+        assert restored.mode == "none"
