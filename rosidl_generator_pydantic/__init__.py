@@ -141,7 +141,6 @@ def generate(generator_arguments_file: str) -> List[str]:
     generated_files: List[str] = generate_files(generator_arguments_file, mapping)
 
     args = read_generator_arguments(generator_arguments_file)
-    package_name = args["package_name"]
 
     modules: Dict[str, Set[str]] = {}
     idl_content = IdlContent()

@@ -6,6 +6,7 @@ Each generated model includes:
 - Typed fields with default values matching ROS defaults
 - Numeric constraints from the IDL type system (e.g. `uint8` -> `Field(ge=0, le=255)`)
 - Length constraints for bounded sequences and fixed-size arrays
+- Real Python `IntEnum` / `str, Enum` classes for message constants, with `enumNames` in JSON schema
 - `to_msg()` / `from_msg()` methods for converting to and from native ROS messages
 - Full JSON schema support via `model_json_schema()`
 
@@ -14,6 +15,7 @@ Each generated model includes:
 ROS 2 message classes use a custom metaclass and `__slots__`, making them incompatible with Pydantic's `BaseModel` (metaclass conflict). This generator produces standalone Pydantic models that mirror every ROS interface, giving you:
 
 - **JSON schema generation** for API documentation, validation, and code generation
+- **Enum support** with `enumNames` for human-readable labels in JSON schemas
 - **Serialization** via `model_dump()` / `model_dump_json()` / `model_validate()`
 - **Custom validation** by subclassing and adding `Field()` constraints
 - **Type safety** with standard Python type annotations
@@ -122,6 +124,61 @@ attitude = StrictAttitude(roll=0.5, pitch=0.1)  # ok
 attitude = StrictAttitude(roll=10.0)             # raises ValidationError
 ```
 
+### Enum support for constants
+
+When a ROS message defines constants, the generator creates real Python enum classes. Constants are matched to fields by naming convention: a constant prefixed with the field's UPPER_CASE name is assigned to that field, and the prefix is stripped for the enum member name.
+
+Given a message like:
+```
+# WindlassControl.msg
+uint8 DIRECTION_OFF=0
+uint8 DIRECTION_DOWN=1
+uint8 DIRECTION_UP=2
+uint8 direction
+```
+
+The generator produces:
+```python
+from enum import IntEnum
+
+class Direction(IntEnum):
+    OFF = 0
+    DOWN = 1
+    UP = 2
+
+class WindlassControl(BaseModel):
+    DIRECTION_OFF: ClassVar[int] = 0
+    DIRECTION_DOWN: ClassVar[int] = 1
+    DIRECTION_UP: ClassVar[int] = 2
+
+    direction: Direction = Field(default=0)
+```
+
+The JSON schema includes `enumNames` alongside the enum values:
+```json
+{
+  "$defs": {
+    "Direction": {
+      "enum": [0, 1, 2],
+      "enumNames": ["OFF", "DOWN", "UP"],
+      "type": "integer"
+    }
+  }
+}
+```
+
+String constants work the same way, generating `str, Enum` classes:
+```
+# ModeSpeed.msg
+string MODE_NONE="none"
+string MODE_MANEUVER="maneuver"
+string mode
+```
+
+Produces a `Mode(str, Enum)` with members `NONE = 'none'` and `MANEUVER = 'maneuver'`.
+
+When constants can't be unambiguously matched to a field (e.g. multiple fields of the same type with no naming convention), they are kept as `ClassVar` constants without generating an enum.
+
 ### Services and actions
 
 Services generate `Request` and `Response` models accessible as class attributes:
@@ -165,6 +222,12 @@ Integer fields include range constraints automatically:
 
 ```python
     status: int = Field(default=0, ge=0, le=255)  # uint8
+```
+
+Fields with matching constants use enum types instead:
+
+```python
+    direction: Direction = Field(default=0)  # IntEnum generated from constants
 ```
 
 ## License
