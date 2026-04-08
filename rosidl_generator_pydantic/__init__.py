@@ -532,20 +532,36 @@ def get_enum_field_mapping(msg: Message) -> Dict[str, List[Constant]]:
     return result
 
 
-def to_pydantic_enum_type(constants: List[Constant]) -> str:
-    """Generate a typing.Literal[...] type annotation from a list of Constants."""
-    values = ", ".join(repr(c.value) for c in constants)
-    return "typing.Literal[{}]".format(values)
+def to_enum_class_name(field_name: str) -> str:
+    """Convert a snake_case field name to a PascalCase enum class name.
+
+    E.g., "windlass_direction_control" -> "WindlassDirectionControl"
+    """
+    return "".join(part.capitalize() for part in field_name.split("_"))
+
+
+def to_pydantic_enum_members(
+    constants: List[Constant], field_name: str
+) -> List[Tuple[str, object]]:
+    """Return (short_name, value) pairs for enum class members.
+
+    Strips the field name prefix from constant names.
+    E.g., DIRECTION_OFF with field "direction" -> ("OFF", 0)
+    """
+    return [(_strip_field_prefix(c.name, field_name), c.value) for c in constants]
+
+
+def to_pydantic_enum_base_class(type_: AbstractType) -> str:
+    """Return the base class string for the enum: 'IntEnum' or 'str, Enum'."""
+    if isinstance(type_, AbstractGenericString):
+        return "str, Enum"
+    return "IntEnum"
 
 
 def to_pydantic_enum_default(
-    constants: List[Constant], type_: AbstractType, field_name: str = ""
+    constants: List[Constant], type_: AbstractType, field_name: str
 ) -> str:
-    """Generate a Field() expression with enumNames for a Literal-typed enum field."""
-    names = [
-        _strip_field_prefix(c.name, field_name) if field_name else c.name
-        for c in constants
-    ]
+    """Generate a Field() expression with default for an enum-typed field."""
     values = [c.value for c in constants]
 
     # Use the type's natural default if it's a valid enum value, otherwise first constant
@@ -558,9 +574,7 @@ def to_pydantic_enum_default(
 
     default = natural_default if natural_default in values else values[0]
 
-    return 'Field(default={}, json_schema_extra={{"enumNames": {}}})'.format(
-        repr(default), repr(names)
-    )
+    return "Field(default={})".format(repr(default))
 
 
 def append_import_statements_action(

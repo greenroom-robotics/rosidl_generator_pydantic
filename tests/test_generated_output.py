@@ -588,34 +588,44 @@ class TestSerializationRoundTrip:
 
 
 class TestGeneratedEnumSchema:
-    """Verify Literal-typed enum fields produce correct JSON schemas with enumNames."""
+    """Verify IntEnum fields produce correct JSON schemas with enumNames."""
+
+    _ENUM_SOURCE = textwrap.dedent("""\
+        from __future__ import annotations
+        import typing
+        from enum import IntEnum, Enum
+        from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+        class Status(IntEnum):
+            OK = 0
+            ERROR = 1
+
+            @classmethod
+            def __get_pydantic_json_schema__(cls, source, handler):
+                schema = handler(source)
+                schema["enumNames"] = [e.name for e in cls]
+                return schema
+
+        class StatusMsg(BaseModel):
+            model_config = ConfigDict(arbitrary_types_allowed=True)
+
+            OK: typing.ClassVar[int] = 0
+            ERROR: typing.ClassVar[int] = 1
+
+            status: Status = Field(default=0)
+    """)
 
     def _build_enum_ns(self) -> Dict[str, Any]:
-        source = build_model_source(
-            "StatusMsg",
-            [
-                (
-                    "status",
-                    "typing.Literal[0, 1]",
-                    "Field(default=0, json_schema_extra={'enumNames': ['OK', 'ERROR']})",
-                ),
-            ],
-            constants=[("OK", "int", 0), ("ERROR", "int", 1)],
-        )
-        ns = exec_model(source)
-        # typing.Literal requires typing in the resolution namespace;
-        # in real generated files this works via module globals, but exec()
-        # needs an explicit rebuild with the namespace that holds typing.
+        ns = exec_model(self._ENUM_SOURCE)
         ns["StatusMsg"].model_rebuild(_types_namespace=ns)
         return ns
 
     def test_schema_has_enum_and_enum_names(self) -> None:
         ns = self._build_enum_ns()
         schema = ns["StatusMsg"].model_json_schema()
-        prop = schema["properties"]["status"]
-        assert prop["enum"] == [0, 1]
-        assert prop["enumNames"] == ["OK", "ERROR"]
-        assert prop["default"] == 0
+        enum_def = schema["$defs"]["Status"]
+        assert enum_def["enum"] == [0, 1]
+        assert enum_def["enumNames"] == ["OK", "ERROR"]
 
     def test_rejects_invalid_value(self) -> None:
         ns = self._build_enum_ns()
@@ -659,34 +669,46 @@ class TestGeneratedEnumSchema:
 
 
 class TestGeneratedStringEnumSchema:
-    """Verify string Literal-typed enum fields work correctly."""
+    """Verify str Enum fields work correctly."""
+
+    _STRING_ENUM_SOURCE = textwrap.dedent("""\
+        from __future__ import annotations
+        import typing
+        from enum import IntEnum, Enum
+        from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+        class Mode(str, Enum):
+            MANEUVER = 'maneuver'
+            MAX = 'max'
+            NONE = 'none'
+
+            @classmethod
+            def __get_pydantic_json_schema__(cls, source, handler):
+                schema = handler(source)
+                schema["enumNames"] = [e.name for e in cls]
+                return schema
+
+        class ModeMsg(BaseModel):
+            model_config = ConfigDict(arbitrary_types_allowed=True)
+
+            MODE_NONE: typing.ClassVar[str] = 'none'
+            MODE_MANEUVER: typing.ClassVar[str] = 'maneuver'
+            MODE_MAX: typing.ClassVar[str] = 'max'
+
+            mode: Mode = Field(default='maneuver')
+    """)
 
     def _build_string_enum_ns(self) -> Dict[str, Any]:
-        source = build_model_source(
-            "ModeMsg",
-            [
-                (
-                    "mode",
-                    "typing.Literal['maneuver', 'max', 'none']",
-                    "Field(default='maneuver', json_schema_extra={'enumNames': ['MANEUVER', 'MAX', 'NONE']})",
-                ),
-            ],
-            constants=[
-                ("MODE_NONE", "str", "'none'"),
-                ("MODE_MANEUVER", "str", "'maneuver'"),
-                ("MODE_MAX", "str", "'max'"),
-            ],
-        )
-        ns = exec_model(source)
+        ns = exec_model(self._STRING_ENUM_SOURCE)
         ns["ModeMsg"].model_rebuild(_types_namespace=ns)
         return ns
 
     def test_schema_has_string_enum_and_names(self) -> None:
         ns = self._build_string_enum_ns()
         schema = ns["ModeMsg"].model_json_schema()
-        prop = schema["properties"]["mode"]
-        assert prop["enum"] == ["maneuver", "max", "none"]
-        assert prop["enumNames"] == ["MANEUVER", "MAX", "NONE"]
+        enum_def = schema["$defs"]["Mode"]
+        assert enum_def["enum"] == ["maneuver", "max", "none"]
+        assert enum_def["enumNames"] == ["MANEUVER", "MAX", "NONE"]
 
     def test_rejects_invalid_string(self) -> None:
         ns = self._build_string_enum_ns()

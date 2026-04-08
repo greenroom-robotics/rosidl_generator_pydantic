@@ -15,8 +15,10 @@ from rosidl_parser.definition import (
 from rosidl_generator_pydantic import (
     to_pydantic_type,
     to_pydantic_default_with_constraints,
-    to_pydantic_enum_type,
     to_pydantic_enum_default,
+    to_pydantic_enum_members,
+    to_pydantic_enum_base_class,
+    to_enum_class_name,
     get_basic_python_type,
     get_enum_field_mapping,
     is_namespaced_type,
@@ -36,6 +38,22 @@ ros_msg_ref = get_ros_msg_ref(current_namespace)
 
 enum_field_map = get_enum_field_mapping(message)
 
+# Build enum class definitions for fields that have matching constants
+enum_classes = []
+for field_name, constants in enum_field_map.items():
+    # Find the member to get its type
+    member_type = None
+    for m in message.structure.members:
+        if m.name == field_name:
+            member_type = m.type
+            break
+    if member_type is None:
+        continue
+    class_name = to_enum_class_name(field_name)
+    base_class = to_pydantic_enum_base_class(member_type)
+    members_list = to_pydantic_enum_members(constants, field_name)
+    enum_classes.append((class_name, base_class, members_list))
+
 members = []
 for member in message.structure.members:
     if len(message.structure.members) == 1 and member.name == EMPTY_STRUCTURE_REQUIRED_MEMBER_NAME:
@@ -46,9 +64,8 @@ for member in message.structure.members:
         noqa_string = '  # noqa: A003'
 
     if member.name in enum_field_map:
-        enum_constants = enum_field_map[member.name]
-        pydantic_type = to_pydantic_enum_type(enum_constants)
-        default_expr = to_pydantic_enum_default(enum_constants, member.type, member.name)
+        pydantic_type = to_enum_class_name(member.name)
+        default_expr = to_pydantic_enum_default(enum_field_map[member.name], member.type, member.name)
     else:
         pydantic_type = to_pydantic_type(current_namespace, defined_classes, member.type)
         default_expr = to_pydantic_default_with_constraints(current_namespace, defined_classes, member.type)
@@ -73,6 +90,23 @@ if generate_imports:
 _ros_pkg_import = ".".join(current_namespace.namespaces)
 }@
 import @(_ros_pkg_import)
+@[if len(enum_classes) > 0]@
+
+from enum import Enum, IntEnum
+@[for class_name, base_class, members_list in enum_classes]@
+
+class @(class_name)(@(base_class)):
+@[for member_name, member_value in members_list]@
+    @(member_name) = @(repr(member_value))
+@[end for]@
+
+    @@classmethod
+    def __get_pydantic_json_schema__(cls, source, handler):
+        schema = handler(source)
+        schema["enumNames"] = [e.name for e in cls]
+        return schema
+@[end for]@
+@[end if]@
 
 class @(msg_name)(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)

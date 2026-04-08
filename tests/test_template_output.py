@@ -23,9 +23,11 @@ from rosidl_generator_pydantic import (
     is_nested_namespaced_sequence,
     needs_list_conversion,
     needs_numpy_conversion,
+    to_enum_class_name,
     to_pydantic_default_with_constraints,
+    to_pydantic_enum_base_class,
     to_pydantic_enum_default,
-    to_pydantic_enum_type,
+    to_pydantic_enum_members,
     to_pydantic_type,
 )
 
@@ -45,6 +47,21 @@ def render_msg_class(message: Message, defined_classes: Set[str]) -> str:
     ros_msg_ref = get_ros_msg_ref(current_namespace)
     enum_field_map = get_enum_field_mapping(message)
 
+    # Build enum class definitions
+    enum_classes = []
+    for field_name, constants in enum_field_map.items():
+        member_type = None
+        for m in message.structure.members:
+            if m.name == field_name:
+                member_type = m.type
+                break
+        if member_type is None:
+            continue
+        class_name = to_enum_class_name(field_name)
+        base_class = to_pydantic_enum_base_class(member_type)
+        members_list = to_pydantic_enum_members(constants, field_name)
+        enum_classes.append((class_name, base_class, members_list))
+
     members = []
     for member in message.structure.members:
         if (
@@ -54,10 +71,9 @@ def render_msg_class(message: Message, defined_classes: Set[str]) -> str:
             continue
 
         if member.name in enum_field_map:
-            enum_constants = enum_field_map[member.name]
-            pydantic_type = to_pydantic_enum_type(enum_constants)
+            pydantic_type = to_enum_class_name(member.name)
             default_expr = to_pydantic_enum_default(
-                enum_constants, member.type, member.name
+                enum_field_map[member.name], member.type, member.name
             )
         else:
             pydantic_type = to_pydantic_type(
@@ -69,8 +85,16 @@ def render_msg_class(message: Message, defined_classes: Set[str]) -> str:
 
         members.append((member.name, member.type, pydantic_type, default_expr))
 
-    # Build class body
+    # Build output
     lines = []
+
+    # Enum classes before the BaseModel
+    for class_name, base_class, members_list in enum_classes:
+        lines.append(f"class {class_name}({base_class}):")
+        for member_name, member_value in members_list:
+            lines.append(f"    {member_name} = {repr(member_value)}")
+        lines.append("")
+
     lines.append(f"class {msg_name}(BaseModel):")
     lines.append("    model_config = ConfigDict(arbitrary_types_allowed=True)")
 
@@ -173,18 +197,20 @@ class TestSimpleMsgOutput:
 
 
 class TestConstantMsgOutput:
-    def test_constant_msg_has_literal_and_enum_names(
-        self, constant_msg: Message
-    ) -> None:
+    def test_constant_msg_has_enum_class(self, constant_msg: Message) -> None:
         output = render_msg_class(constant_msg, {"StatusMsg"})
         expected = textwrap.dedent("""\
+            class Status(IntEnum):
+                OK = 0
+                ERROR = 1
+
             class StatusMsg(BaseModel):
                 model_config = ConfigDict(arbitrary_types_allowed=True)
 
                 OK: typing.ClassVar[int] = 0
                 ERROR: typing.ClassVar[int] = 1
 
-                status: typing.Literal[0, 1] = Field(default=0, json_schema_extra={"enumNames": ['OK', 'ERROR']})
+                status: Status = Field(default=0)
 
                 def to_msg(self) -> my_pkg.msg.StatusMsg:
                     msg = my_pkg.msg.StatusMsg()
@@ -223,6 +249,14 @@ class TestConstantMsgOutput:
     def test_multi_group_constants(self, multi_group_constants_msg: Message) -> None:
         output = render_msg_class(multi_group_constants_msg, {"MultiGroupMsg"})
         expected = textwrap.dedent("""\
+            class Status(IntEnum):
+                OK = 0
+                ERROR = 1
+
+            class Mode(IntEnum):
+                MANUAL = 0
+                AUTO = 1
+
             class MultiGroupMsg(BaseModel):
                 model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -231,8 +265,8 @@ class TestConstantMsgOutput:
                 MANUAL: typing.ClassVar[int] = 0
                 AUTO: typing.ClassVar[int] = 1
 
-                status: typing.Literal[0, 1] = Field(default=0, json_schema_extra={"enumNames": ['OK', 'ERROR']})
-                mode: typing.Literal[0, 1] = Field(default=0, json_schema_extra={"enumNames": ['MANUAL', 'AUTO']})
+                status: Status = Field(default=0)
+                mode: Mode = Field(default=0)
 
                 def to_msg(self) -> my_pkg.msg.MultiGroupMsg:
                     msg = my_pkg.msg.MultiGroupMsg()
@@ -253,6 +287,11 @@ class TestStringConstantMsgOutput:
     def test_string_constant_msg(self, string_constant_msg: Message) -> None:
         output = render_msg_class(string_constant_msg, {"ModeMsg"})
         expected = textwrap.dedent("""\
+            class Mode(str, Enum):
+                MANEUVER = 'maneuver'
+                MAX = 'max'
+                NONE = 'none'
+
             class ModeMsg(BaseModel):
                 model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -260,7 +299,7 @@ class TestStringConstantMsgOutput:
                 MODE_MANEUVER: typing.ClassVar[str] = 'maneuver'
                 MODE_MAX: typing.ClassVar[str] = 'max'
 
-                mode: typing.Literal['maneuver', 'max', 'none'] = Field(default='maneuver', json_schema_extra={"enumNames": ['MANEUVER', 'MAX', 'NONE']})
+                mode: Mode = Field(default='maneuver')
 
                 def to_msg(self) -> my_pkg.msg.ModeMsg:
                     msg = my_pkg.msg.ModeMsg()

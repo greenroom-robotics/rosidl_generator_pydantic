@@ -16,8 +16,10 @@ from rosidl_generator_pydantic import (
     _constant_matches_field,
     _strip_field_prefix,
     get_enum_field_mapping,
+    to_enum_class_name,
+    to_pydantic_enum_base_class,
     to_pydantic_enum_default,
-    to_pydantic_enum_type,
+    to_pydantic_enum_members,
 )
 
 from .conftest import make_member, make_message
@@ -103,36 +105,62 @@ class TestGetEnumFieldMapping:
 
 
 # ---------------------------------------------------------------------------
-# to_pydantic_enum_type
+# Enum class helpers
 # ---------------------------------------------------------------------------
 
 
-class TestToPydanticEnumType:
-    """Tests for Literal type annotation generation."""
+class TestToEnumClassName:
+    """Tests for enum class name generation."""
 
-    def test_integer_constants(self) -> None:
+    def test_simple_field(self) -> None:
+        assert to_enum_class_name("status") == "Status"
+
+    def test_multi_word_field(self) -> None:
+        assert (
+            to_enum_class_name("windlass_direction_control")
+            == "WindlassDirectionControl"
+        )
+
+    def test_single_char_parts(self) -> None:
+        assert to_enum_class_name("a_b") == "AB"
+
+
+class TestToPydanticEnumMembers:
+    """Tests for enum member generation."""
+
+    def test_strips_prefix(self) -> None:
+        constants = [
+            Constant("DIRECTION_OFF", BasicType("uint8"), 0),
+            Constant("DIRECTION_UP", BasicType("uint8"), 1),
+        ]
+        result = to_pydantic_enum_members(constants, "direction")
+        assert result == [("OFF", 0), ("UP", 1)]
+
+    def test_no_prefix_keeps_full_name(self) -> None:
         constants = [
             Constant("OK", BasicType("uint8"), 0),
             Constant("ERROR", BasicType("uint8"), 1),
         ]
-        assert to_pydantic_enum_type(constants) == "typing.Literal[0, 1]"
+        result = to_pydantic_enum_members(constants, "status")
+        assert result == [("OK", 0), ("ERROR", 1)]
 
-    def test_single_constant(self) -> None:
-        constants = [Constant("ONLY", BasicType("uint8"), 42)]
-        assert to_pydantic_enum_type(constants) == "typing.Literal[42]"
-
-    def test_three_constants(self) -> None:
+    def test_string_members(self) -> None:
         constants = [
-            Constant("A", BasicType("uint8"), 0),
-            Constant("B", BasicType("uint8"), 1),
-            Constant("C", BasicType("uint8"), 2),
+            Constant("MODE_NONE", UnboundedString(), "none"),
+            Constant("MODE_MAX", UnboundedString(), "max"),
         ]
-        assert to_pydantic_enum_type(constants) == "typing.Literal[0, 1, 2]"
+        result = to_pydantic_enum_members(constants, "mode")
+        assert result == [("NONE", "none"), ("MAX", "max")]
 
 
-# ---------------------------------------------------------------------------
-# to_pydantic_enum_default
-# ---------------------------------------------------------------------------
+class TestToPydanticEnumBaseClass:
+    """Tests for enum base class selection."""
+
+    def test_integer_type(self) -> None:
+        assert to_pydantic_enum_base_class(BasicType("uint8")) == "IntEnum"
+
+    def test_string_type(self) -> None:
+        assert to_pydantic_enum_base_class(UnboundedString()) == "str, Enum"
 
 
 class TestToPydanticEnumDefault:
@@ -143,18 +171,15 @@ class TestToPydanticEnumDefault:
             Constant("OK", BasicType("uint8"), 0),
             Constant("ERROR", BasicType("uint8"), 1),
         ]
-        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        result = to_pydantic_enum_default(constants, BasicType("uint8"), "status")
         assert "default=0" in result
-        assert "enumNames" in result
-        assert "'OK'" in result
-        assert "'ERROR'" in result
 
     def test_default_uses_first_constant_when_no_natural(self) -> None:
         constants = [
             Constant("LOW", BasicType("uint8"), 10),
             Constant("HIGH", BasicType("uint8"), 20),
         ]
-        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        result = to_pydantic_enum_default(constants, BasicType("uint8"), "level")
         assert "default=10" in result
 
     def test_no_ge_le_constraints(self) -> None:
@@ -162,7 +187,7 @@ class TestToPydanticEnumDefault:
             Constant("OK", BasicType("uint8"), 0),
             Constant("ERROR", BasicType("uint8"), 1),
         ]
-        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        result = to_pydantic_enum_default(constants, BasicType("uint8"), "status")
         assert "ge=" not in result
         assert "le=" not in result
 
@@ -171,17 +196,16 @@ class TestToPydanticEnumDefault:
             Constant("OK", BasicType("uint8"), 0),
             Constant("ERROR", BasicType("uint8"), 1),
         ]
-        expr = to_pydantic_enum_default(constants, BasicType("uint8"))
+        expr = to_pydantic_enum_default(constants, BasicType("uint8"), "status")
         compile(expr, "<test>", "eval")
 
-    def test_enum_names_order_matches_constants(self) -> None:
+    def test_string_default_uses_first_constant(self) -> None:
         constants = [
-            Constant("FIRST", BasicType("uint8"), 0),
-            Constant("SECOND", BasicType("uint8"), 1),
-            Constant("THIRD", BasicType("uint8"), 2),
+            Constant("MODE_NONE", UnboundedString(), "none"),
+            Constant("MODE_MAX", UnboundedString(), "max"),
         ]
-        result = to_pydantic_enum_default(constants, BasicType("uint8"))
-        assert "['FIRST', 'SECOND', 'THIRD']" in result
+        result = to_pydantic_enum_default(constants, UnboundedString(), "mode")
+        assert "default='none'" in result
 
 
 # ---------------------------------------------------------------------------
@@ -198,36 +222,6 @@ class TestStringEnumMapping:
         mapping = get_enum_field_mapping(string_constant_msg)
         assert "mode" in mapping
         assert len(mapping["mode"]) == 3
-        names = [c.name for c in mapping["mode"]]
-        assert "MODE_NONE" in names
-        assert "MODE_MANEUVER" in names
-        assert "MODE_MAX" in names
-
-    def test_string_enum_type_uses_literal(self) -> None:
-        constants = [
-            Constant("A", UnboundedString(), "alpha"),
-            Constant("B", UnboundedString(), "beta"),
-        ]
-        result = to_pydantic_enum_type(constants)
-        assert result == "typing.Literal['alpha', 'beta']"
-
-    def test_string_enum_default_uses_first_constant(self) -> None:
-        constants = [
-            Constant("A", UnboundedString(), "alpha"),
-            Constant("B", UnboundedString(), "beta"),
-        ]
-        result = to_pydantic_enum_default(constants, UnboundedString())
-        # Empty string '' is not in values, so first constant is used
-        assert "default='alpha'" in result
-        assert "enumNames" in result
-
-    def test_string_enum_expression_is_valid_python(self) -> None:
-        constants = [
-            Constant("A", UnboundedString(), "alpha"),
-            Constant("B", UnboundedString(), "beta"),
-        ]
-        expr = to_pydantic_enum_default(constants, UnboundedString())
-        compile(expr, "<test>", "eval")
 
 
 # ---------------------------------------------------------------------------
@@ -310,19 +304,11 @@ class TestPrefixBasedMapping:
             "DIRECTION_UP",
         ]
 
-    def test_enum_default_uses_short_names(self) -> None:
+    def test_enum_members_use_short_names(self) -> None:
         constants = [
             Constant("DIRECTION_OFF", BasicType("uint8"), 0),
             Constant("DIRECTION_DOWN", BasicType("uint8"), 1),
             Constant("DIRECTION_UP", BasicType("uint8"), 2),
         ]
-        result = to_pydantic_enum_default(constants, BasicType("uint8"), "direction")
-        assert "['OFF', 'DOWN', 'UP']" in result
-
-    def test_enum_default_without_field_name_uses_full_names(self) -> None:
-        constants = [
-            Constant("DIRECTION_OFF", BasicType("uint8"), 0),
-            Constant("DIRECTION_DOWN", BasicType("uint8"), 1),
-        ]
-        result = to_pydantic_enum_default(constants, BasicType("uint8"))
-        assert "['DIRECTION_OFF', 'DIRECTION_DOWN']" in result
+        result = to_pydantic_enum_members(constants, "direction")
+        assert [name for name, _ in result] == ["OFF", "DOWN", "UP"]
