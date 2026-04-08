@@ -4,11 +4,9 @@
   <name>rosidl_generator_pydantic</name>
   <version>0.1.0</version>
   <description>Generate Pydantic models for ROS2 interfaces</description>
-  <maintainer email="me@bonprosoft.com">Yuki Igarashi</maintainer>
-  <maintainer email="otamachan@gmail.com">Tamaki Nishino</maintainer>
+  <maintainer email="david.revay@greenroomrobotics.com">David Revay</maintainer>
   <license>Apache License 2.0</license>
-  <author email="me@bonprosoft.com">Yuki Igarashi</author>
-  <author email="otamachan@gmail.com">Tamaki Nishino</author>
+  <author email="david.revay@greenroomrobotics.com">David Revay</author>
 
   <buildtool_export_depend>ament_cmake</buildtool_export_depend>
   <buildtool_export_depend>rosidl_cmake</buildtool_export_depend>
