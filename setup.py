@@ -1,0 +1,30 @@
+from setuptools import find_packages, setup
+
+setup(
+    name="rosidl_generator_pydantic",
+    version="0.1.0",
+    packages=find_packages(exclude=["tests"]),
+    install_requires=["pydantic>=2.0"],
+    description="Generate Pydantic models for ROS2 interfaces",
+    long_description=open("README.md").read(),
+    long_description_content_type="text/markdown",
+    author="David Revay",
+    author_email="david.revay@greenroomrobotics.com",
+    classifiers=[
+        "License :: OSI Approved :: Apache Software License",
+        "Operating System :: MacOS",
+        "Operating System :: Microsoft :: Windows",
+        "Operating System :: POSIX",
+        "Operating System :: Unix",
+        "Programming Language :: Python :: 3.8",
+        "Programming Language :: Python :: 3.9",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python",
+    ],
+    license="Apache License 2.0",
+    url="https://github.com/Greenroom-Robotics/rosidl_generator_pydantic",
+    include_package_data=True,
+    zip_safe=False,
+)

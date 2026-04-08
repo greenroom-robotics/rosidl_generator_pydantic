@@ -1,0 +1,10 @@
+include CMakeLists.txt
+include LICENSE
+include README.md
+include bin/rosidl_generator_pydantic
+include package.xml
+include rosidl_generator_pydantic-extras.cmake.in
+
+recursive-include cmake *.cmake
+recursive-include resource *.cmake *.em
+recursive-include rosidl_generator_pydantic *.py
