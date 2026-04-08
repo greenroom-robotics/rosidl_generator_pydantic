@@ -142,7 +142,7 @@ NUMERIC_TYPENAMES = [
     "uint32",
     "int64",
     "uint64",
-    "octet",
+    # "octet" excluded: maps to Python bytes, not int
 ]
 
 FLOAT_TYPENAMES = [

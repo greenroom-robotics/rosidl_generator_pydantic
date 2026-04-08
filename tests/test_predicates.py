@@ -240,7 +240,7 @@ class TestGetPydanticRef:
     ) -> None:
         ext = NamespacedType(["std_msgs", "msg"], "Header")
         result = get_pydantic_ref(ext, current_ns, defined_classes)
-        assert result == "std_msgs.pydantic.msg.Header"
+        assert result == "Header"
 
     def test_local_defined_type(
         self, current_ns: NamespacedType, defined_classes: Set[str]

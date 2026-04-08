@@ -45,7 +45,7 @@ class TestGetImportStatements:
         result = _get_import_statements(current_ns, defined_classes, ext)
         assert len(result) == 2
         statements = [s for s, _ in result]
-        assert "import std_msgs.pydantic.msg" in statements
+        assert "from std_msgs.pydantic.msg._header import Header" in statements
         assert "import std_msgs.msg" in statements
 
     def test_external_type_is_thirdparty(
@@ -53,6 +53,7 @@ class TestGetImportStatements:
     ) -> None:
         ext = NamespacedType(["std_msgs", "msg"], "Header")
         result = _get_import_statements(current_ns, defined_classes, ext)
+        # Pydantic import is thirdparty, ROS msg import is also thirdparty
         for _, is_firstparty in result:
             assert is_firstparty is False
 
@@ -79,7 +80,7 @@ class TestGetImportStatements:
         local = NamespacedType(["my_pkg", "msg"], "SomeOtherMsg")
         result = _get_import_statements(current_ns, defined_classes, local)
         statements = [s for s, _ in result]
-        assert "import my_pkg.pydantic.msg" in statements
+        assert "from ._some_other_msg import SomeOtherMsg" in statements
         assert "import my_pkg.msg" in statements
 
     def test_array_of_namespaced_generates_imports(
@@ -89,7 +90,7 @@ class TestGetImportStatements:
         arr = Array(NamespacedType(["geometry_msgs", "msg"], "Point"), 3)
         result = _get_import_statements(current_ns, defined_classes, arr)
         statements = [s for s, _ in result]
-        assert "import geometry_msgs.pydantic.msg" in statements
+        assert "from geometry_msgs.pydantic.msg._point import Point" in statements
         assert "import geometry_msgs.msg" in statements
 
     def test_sequence_of_namespaced_generates_imports(
@@ -98,7 +99,7 @@ class TestGetImportStatements:
         seq = UnboundedSequence(NamespacedType(["geometry_msgs", "msg"], "Point"))
         result = _get_import_statements(current_ns, defined_classes, seq)
         statements = [s for s, _ in result]
-        assert "import geometry_msgs.pydantic.msg" in statements
+        assert "from geometry_msgs.pydantic.msg._point import Point" in statements
 
     def test_array_of_basic_needs_no_imports(
         self, current_ns: NamespacedType, defined_classes: Set[str]
@@ -112,7 +113,7 @@ class TestGetImportStatements:
         ext = NamespacedType(["other_pkg", "msg"], "SomeMsg")
         result = _get_import_statements(current, defined_classes, ext)
         statements = [s for s, _ in result]
-        assert "import other_pkg.pydantic.msg" in statements
+        assert "from other_pkg.pydantic.msg._some_msg import SomeMsg" in statements
         assert "import other_pkg.msg" in statements
 
 
@@ -135,7 +136,7 @@ class TestAppendImportStatementsMsg:
         first: Set[str] = set()
         append_import_statements_msg(msg, defined_classes, third, first)
 
-        assert "import std_msgs.pydantic.msg" in third
+        assert "from std_msgs.pydantic.msg._header import Header" in third
         assert "import std_msgs.msg" in third
         assert len(first) == 0
 
@@ -176,8 +177,8 @@ class TestAppendImportStatementsMsg:
         third: Set[str] = set()
         first: Set[str] = set()
         append_import_statements_msg(msg, defined, third, first)
-        # Same namespace but not in defined_classes -> first party
-        assert "import my_pkg.pydantic.msg" in first
+        # Same namespace but not in defined_classes -> first party, relative import
+        assert "from ._other_file_msg import OtherFileMsg" in first
         assert "import my_pkg.msg" in first
 
     def test_message_with_sequence_of_external(self, defined_classes: Set[str]) -> None:
@@ -196,25 +197,26 @@ class TestAppendImportStatementsMsg:
         third: Set[str] = set()
         first: Set[str] = set()
         append_import_statements_msg(msg, defined_classes, third, first)
-        assert "import geometry_msgs.pydantic.msg" in third
+        assert "from geometry_msgs.pydantic.msg._point import Point" in third
         assert "import geometry_msgs.msg" in third
 
     def test_deduplicates_imports(self, defined_classes: Set[str]) -> None:
-        """Multiple fields from same package should produce one import."""
+        """Multiple fields of same type should not duplicate imports."""
         msg = make_message(
             ["my_pkg", "msg"],
             "MyMsg",
             [
-                Member(NamespacedType(["std_msgs", "msg"], "Header"), "header"),
-                Member(NamespacedType(["std_msgs", "msg"], "String"), "name"),
+                Member(NamespacedType(["std_msgs", "msg"], "Header"), "header1"),
+                Member(NamespacedType(["std_msgs", "msg"], "Header"), "header2"),
             ],
         )
         third: Set[str] = set()
         first: Set[str] = set()
         append_import_statements_msg(msg, defined_classes, third, first)
-        # Both are from std_msgs.msg — sets deduplicate automatically
-        assert "import std_msgs.pydantic.msg" in third
+        # Sets deduplicate automatically — only one import per type
+        assert "from std_msgs.pydantic.msg._header import Header" in third
         assert "import std_msgs.msg" in third
+        assert len(third) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -239,8 +241,8 @@ class TestAppendImportStatementsSrv:
         third: Set[str] = set()
         first: Set[str] = set()
         append_import_statements_srv(srv, defined_classes, third, first)
-        assert "import std_msgs.pydantic.msg" in third
-        assert "import geometry_msgs.pydantic.msg" in third
+        assert "from std_msgs.pydantic.msg._header import Header" in third
+        assert "from geometry_msgs.pydantic.msg._pose import Pose" in third
 
     def test_service_with_basic_types_only(
         self, simple_srv: Service, defined_classes: Set[str]
@@ -274,8 +276,8 @@ class TestAppendImportStatementsAction:
         third: Set[str] = set()
         first: Set[str] = set()
         append_import_statements_action(action, defined_classes, third, first)
-        assert "import std_msgs.pydantic.msg" in third
-        assert "import geometry_msgs.pydantic.msg" in third
+        assert "from std_msgs.pydantic.msg._header import Header" in third
+        assert "from geometry_msgs.pydantic.msg._pose import Pose" in third
 
     def test_action_with_basic_types_generates_auto_deps(
         self, simple_action: Action, defined_classes: Set[str]
@@ -287,5 +289,5 @@ class TestAppendImportStatementsAction:
         append_import_statements_action(simple_action, defined_classes, third, first)
         # Action auto-generates SendGoal/GetResult services that reference
         # builtin_interfaces.Time and unique_identifier_msgs.UUID
-        assert "import builtin_interfaces.pydantic.msg" in third
-        assert "import unique_identifier_msgs.pydantic.msg" in third
+        assert "from builtin_interfaces.pydantic.msg._time import Time" in third
+        assert "from unique_identifier_msgs.pydantic.msg._uuid import UUID" in third

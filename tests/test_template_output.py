@@ -321,7 +321,7 @@ class TestNestedMsgOutput:
             class NestedMsg(BaseModel):
                 model_config = ConfigDict(arbitrary_types_allowed=True)
 
-                header: std_msgs.pydantic.msg.Header = Field(default_factory=std_msgs.pydantic.msg.Header)
+                header: Header = Field(default_factory=Header)
                 data: float = 0.0
 
                 def to_msg(self) -> my_pkg.msg.NestedMsg:
@@ -333,7 +333,7 @@ class TestNestedMsgOutput:
                 @classmethod
                 def from_msg(cls, msg: my_pkg.msg.NestedMsg) -> NestedMsg:
                     return cls(
-                        header=std_msgs.pydantic.msg.Header.from_msg(msg.header),
+                        header=Header.from_msg(msg.header),
                         data=msg.data,
                     )""")
         assert output == expected
@@ -349,7 +349,7 @@ class TestArrayMsgOutput:
                 position: list[float] = Field(default_factory=list, min_length=3, max_length=3)
                 values: list[int] = Field(default_factory=list)
                 data: list[int] = Field(default_factory=list, max_length=256)
-                points: list[geometry_msgs.pydantic.msg.Point] = Field(default_factory=list)
+                points: list[Point] = Field(default_factory=list)
 
                 def to_msg(self) -> my_pkg.msg.ArrayMsg:
                     msg = my_pkg.msg.ArrayMsg()
@@ -365,7 +365,7 @@ class TestArrayMsgOutput:
                         position=list(msg.position),
                         values=list(msg.values),
                         data=list(msg.data),
-                        points=[geometry_msgs.pydantic.msg.Point.from_msg(item) for item in msg.points],
+                        points=[Point.from_msg(item) for item in msg.points],
                     )""")
         assert output == expected
 

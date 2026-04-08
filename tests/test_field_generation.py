@@ -146,7 +146,7 @@ class TestToPydanticDefaultWithConstraints:
         ns = NamespacedType(["std_msgs", "msg"], "Header")
         result = to_pydantic_default_with_constraints(current_ns, defined_classes, ns)
         assert "Field(default_factory=" in result
-        assert "std_msgs.pydantic.msg.Header" in result
+        assert "Header" in result
 
     def test_local_namespaced_type_uses_bare_name(
         self, current_ns: NamespacedType, defined_classes: Set[str]
@@ -181,16 +181,14 @@ class TestToPydanticDefaultWithConstraints:
         assert "Field(default_factory=list" in result
         assert "max_length=100" in result
 
-    def test_octet_produces_field_with_constraints(
+    def test_octet_produces_plain_default(
         self, current_ns: NamespacedType, defined_classes: Set[str]
     ) -> None:
+        # octet maps to bytes — ge/le constraints don't apply to bytes
         result = to_pydantic_default_with_constraints(
             current_ns, defined_classes, BasicType("octet")
         )
-        assert "Field(" in result
-        assert "default=b''" in result
-        assert "ge=0" in result
-        assert "le=255" in result
+        assert result == "b''"
 
 
 # ---------------------------------------------------------------------------

@@ -64,7 +64,7 @@ NUMERIC_CONSTRAINTS = {
     "uint32": {"ge": 0, "le": 4294967295},
     "int64": {"ge": -9223372036854775808, "le": 9223372036854775807},
     "uint64": {"ge": 0, "le": 18446744073709551615},
-    "octet": {"ge": 0, "le": 255},
+    # "octet" excluded: maps to Python bytes, not int — ge/le don't apply
     "short": {"ge": -32768, "le": 32767},
     "unsigned short": {"ge": 0, "le": 65535},
     "long": {"ge": -2147483648, "le": 2147483647},
@@ -225,17 +225,9 @@ def to_pydantic_type(
 ) -> str:
     """Convert a ROS IDL type to a Pydantic-compatible Python type annotation string."""
     if isinstance(type_, NamespacedType):
-        if (
-            type_.namespaces == current_namespace.namespaces
-            and type_.name in defined_classes
-        ):
-            return type_.name
-
-        return "{}.pydantic.{}.{}".format(
-            type_.namespaces[0],
-            ".".join(type_.namespaces[1:]),
-            type_.name,
-        )
+        # Always bare name — same-file types need no import, others are
+        # imported directly (relative or specific module) to avoid circular imports.
+        return type_.name
 
     basic_type = get_basic_python_type(type_)
     if basic_type is not None:
@@ -374,11 +366,23 @@ def _get_import_statements(
         if is_firstparty and type_.name in defined_classes:
             return results
 
-        # Import pydantic model package
-        pydantic_pkg = "import {}.pydantic.{}".format(
-            type_.namespaces[0], ".".join(type_.namespaces[1:])
-        )
-        results.append((pydantic_pkg, is_firstparty))
+        # Import specific module (not the package) to avoid circular imports
+        module_name = convert_camel_case_to_lower_case_underscore(type_.name)
+        if is_firstparty:
+            # Same package: relative import
+            results.append(
+                (f"from ._{module_name} import {type_.name}", True)
+            )
+        else:
+            # Cross-package: absolute import of specific module
+            pkg = type_.namespaces[0]
+            subfolder = ".".join(type_.namespaces[1:])
+            results.append(
+                (
+                    f"from {pkg}.pydantic.{subfolder}._{module_name} import {type_.name}",
+                    False,
+                )
+            )
 
         # Import ROS message package (for to_msg/from_msg)
         ros_pkg = "import {}".format(".".join(type_.namespaces))

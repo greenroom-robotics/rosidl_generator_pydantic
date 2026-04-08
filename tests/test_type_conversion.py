@@ -133,26 +133,27 @@ class TestToPydanticTypeNamespaced:
         result = to_pydantic_type(current_ns, defined_classes, same_ns_type)
         assert result == "OtherLocalType"
 
-    def test_same_namespace_not_defined_returns_pydantic_ref(
+    def test_same_namespace_not_defined_returns_bare_name(
         self, current_ns: NamespacedType, defined_classes: Set[str]
     ) -> None:
-        """Type in same namespace but not in defined_classes -> full pydantic path."""
+        """Type in same namespace but not in defined_classes -> bare name (imported directly)."""
         other_type = NamespacedType(["my_pkg", "msg"], "NotInThisFile")
         result = to_pydantic_type(current_ns, defined_classes, other_type)
-        assert result == "my_pkg.pydantic.msg.NotInThisFile"
+        assert result == "NotInThisFile"
 
-    def test_different_package_returns_full_pydantic_path(
+    def test_different_package_returns_bare_name(
         self, current_ns: NamespacedType, defined_classes: Set[str]
     ) -> None:
+        """Cross-package type -> bare name (imported from specific module)."""
         ext_type = NamespacedType(["std_msgs", "msg"], "Header")
         result = to_pydantic_type(current_ns, defined_classes, ext_type)
-        assert result == "std_msgs.pydantic.msg.Header"
+        assert result == "Header"
 
     def test_service_namespace(self, defined_classes: Set[str]) -> None:
         current = NamespacedType(["my_pkg", "srv"], "MySrv")
         ext_type = NamespacedType(["other_pkg", "srv"], "OtherSrv")
         result = to_pydantic_type(current, defined_classes, ext_type)
-        assert result == "other_pkg.pydantic.srv.OtherSrv"
+        assert result == "OtherSrv"
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +176,7 @@ class TestToPydanticTypeCollections:
     ) -> None:
         arr = Array(NamespacedType(["std_msgs", "msg"], "Header"), 5)
         result = to_pydantic_type(current_ns, defined_classes, arr)
-        assert result == "list[std_msgs.pydantic.msg.Header]"
+        assert result == "list[Header]"
 
     def test_unbounded_sequence_of_basic(
         self, current_ns: NamespacedType, defined_classes: Set[str]
@@ -196,7 +197,7 @@ class TestToPydanticTypeCollections:
     ) -> None:
         seq = UnboundedSequence(NamespacedType(["geometry_msgs", "msg"], "Point"))
         result = to_pydantic_type(current_ns, defined_classes, seq)
-        assert result == "list[geometry_msgs.pydantic.msg.Point]"
+        assert result == "list[Point]"
 
     def test_array_of_local_defined_class(
         self, current_ns: NamespacedType, defined_classes: Set[str]
