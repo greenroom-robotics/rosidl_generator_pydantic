@@ -1,0 +1,181 @@
+"""Tests for enum field mapping: grouping constants and assigning to fields."""
+
+from __future__ import annotations
+
+from rosidl_parser.definition import (
+    Array,
+    BasicType,
+    Constant,
+    Member,
+    Message,
+    UnboundedSequence,
+)
+
+from rosidl_generator_pydantic import (
+    get_enum_field_mapping,
+    to_pydantic_enum_default,
+    to_pydantic_enum_type,
+)
+
+from .conftest import make_member, make_message
+
+# ---------------------------------------------------------------------------
+# get_enum_field_mapping
+# ---------------------------------------------------------------------------
+
+
+class TestGetEnumFieldMapping:
+    """Tests for constant-to-field mapping logic."""
+
+    def test_single_field_matches(self, constant_msg: Message) -> None:
+        mapping = get_enum_field_mapping(constant_msg)
+        assert "status" in mapping
+        assert len(mapping["status"]) == 2
+        assert mapping["status"][0].name == "OK"
+        assert mapping["status"][0].value == 0
+        assert mapping["status"][1].name == "ERROR"
+        assert mapping["status"][1].value == 1
+
+    def test_no_constants_returns_empty(self, simple_msg: Message) -> None:
+        mapping = get_enum_field_mapping(simple_msg)
+        assert mapping == {}
+
+    def test_no_matching_field_returns_empty(
+        self, no_matching_field_msg: Message
+    ) -> None:
+        mapping = get_enum_field_mapping(no_matching_field_msg)
+        assert mapping == {}
+
+    def test_ambiguous_fields_returns_empty(
+        self, ambiguous_constants_msg: Message
+    ) -> None:
+        mapping = get_enum_field_mapping(ambiguous_constants_msg)
+        assert mapping == {}
+
+    def test_multi_group_maps_each_field(
+        self, multi_group_constants_msg: Message
+    ) -> None:
+        mapping = get_enum_field_mapping(multi_group_constants_msg)
+        assert "status" in mapping
+        assert "mode" in mapping
+        assert [c.name for c in mapping["status"]] == ["OK", "ERROR"]
+        assert [c.name for c in mapping["mode"]] == ["MANUAL", "AUTO"]
+
+    def test_array_fields_excluded(self) -> None:
+        """Array/sequence fields should not match constants."""
+        msg = make_message(
+            ["my_pkg", "msg"],
+            "ArrayConstMsg",
+            [Member(Array(BasicType("uint8"), 3), "data")],
+            constants=[Constant("A", BasicType("uint8"), 0)],
+        )
+        mapping = get_enum_field_mapping(msg)
+        assert mapping == {}
+
+    def test_sequence_fields_excluded(self) -> None:
+        msg = make_message(
+            ["my_pkg", "msg"],
+            "SeqConstMsg",
+            [Member(UnboundedSequence(BasicType("uint8")), "data")],
+            constants=[Constant("A", BasicType("uint8"), 0)],
+        )
+        mapping = get_enum_field_mapping(msg)
+        assert mapping == {}
+
+    def test_constants_sorted_by_value(self) -> None:
+        """Constants should be sorted by value regardless of definition order."""
+        msg = make_message(
+            ["my_pkg", "msg"],
+            "SortedMsg",
+            [make_member("uint8", "level")],
+            constants=[
+                Constant("HIGH", BasicType("uint8"), 2),
+                Constant("LOW", BasicType("uint8"), 0),
+                Constant("MED", BasicType("uint8"), 1),
+            ],
+        )
+        mapping = get_enum_field_mapping(msg)
+        assert [c.value for c in mapping["level"]] == [0, 1, 2]
+        assert [c.name for c in mapping["level"]] == ["LOW", "MED", "HIGH"]
+
+
+# ---------------------------------------------------------------------------
+# to_pydantic_enum_type
+# ---------------------------------------------------------------------------
+
+
+class TestToPydanticEnumType:
+    """Tests for Literal type annotation generation."""
+
+    def test_integer_constants(self) -> None:
+        constants = [
+            Constant("OK", BasicType("uint8"), 0),
+            Constant("ERROR", BasicType("uint8"), 1),
+        ]
+        assert to_pydantic_enum_type(constants) == "typing.Literal[0, 1]"
+
+    def test_single_constant(self) -> None:
+        constants = [Constant("ONLY", BasicType("uint8"), 42)]
+        assert to_pydantic_enum_type(constants) == "typing.Literal[42]"
+
+    def test_three_constants(self) -> None:
+        constants = [
+            Constant("A", BasicType("uint8"), 0),
+            Constant("B", BasicType("uint8"), 1),
+            Constant("C", BasicType("uint8"), 2),
+        ]
+        assert to_pydantic_enum_type(constants) == "typing.Literal[0, 1, 2]"
+
+
+# ---------------------------------------------------------------------------
+# to_pydantic_enum_default
+# ---------------------------------------------------------------------------
+
+
+class TestToPydanticEnumDefault:
+    """Tests for enum Field() expression generation."""
+
+    def test_default_uses_natural_zero(self) -> None:
+        constants = [
+            Constant("OK", BasicType("uint8"), 0),
+            Constant("ERROR", BasicType("uint8"), 1),
+        ]
+        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        assert "default=0" in result
+        assert "enumNames" in result
+        assert "'OK'" in result
+        assert "'ERROR'" in result
+
+    def test_default_uses_first_constant_when_no_natural(self) -> None:
+        constants = [
+            Constant("LOW", BasicType("uint8"), 10),
+            Constant("HIGH", BasicType("uint8"), 20),
+        ]
+        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        assert "default=10" in result
+
+    def test_no_ge_le_constraints(self) -> None:
+        constants = [
+            Constant("OK", BasicType("uint8"), 0),
+            Constant("ERROR", BasicType("uint8"), 1),
+        ]
+        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        assert "ge=" not in result
+        assert "le=" not in result
+
+    def test_expression_is_valid_python(self) -> None:
+        constants = [
+            Constant("OK", BasicType("uint8"), 0),
+            Constant("ERROR", BasicType("uint8"), 1),
+        ]
+        expr = to_pydantic_enum_default(constants, BasicType("uint8"))
+        compile(expr, "<test>", "eval")
+
+    def test_enum_names_order_matches_constants(self) -> None:
+        constants = [
+            Constant("FIRST", BasicType("uint8"), 0),
+            Constant("SECOND", BasicType("uint8"), 1),
+            Constant("THIRD", BasicType("uint8"), 2),
+        ]
+        result = to_pydantic_enum_default(constants, BasicType("uint8"))
+        assert "['FIRST', 'SECOND', 'THIRD']" in result

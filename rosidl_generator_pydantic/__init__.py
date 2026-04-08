@@ -16,6 +16,7 @@ from rosidl_parser.definition import (
     Array,
     BasicType,
     BoundedSequence,
+    Constant,
     IdlContent,
     IdlLocator,
     Message,
@@ -417,6 +418,67 @@ def append_import_statements_srv(
     )
     append_import_statements_msg(
         srv.response_message, defined_classes, third_parties, first_parties
+    )
+
+
+def get_enum_field_mapping(msg: Message) -> Dict[str, List[Constant]]:
+    """Map member field names to their associated constants for Literal type generation.
+
+    Groups constants by BasicType.typename, then assigns each group to a member
+    field if exactly one non-array, non-sequence member shares that typename.
+    """
+    if msg.structure is None or msg.structure.members is None:
+        return {}
+    if not hasattr(msg, "constants") or not msg.constants:
+        return {}
+
+    # Group constants by their BasicType typename
+    groups: Dict[str, List[Constant]] = {}
+    for constant in msg.constants:
+        if isinstance(constant.type, BasicType):
+            groups.setdefault(constant.type.typename, []).append(constant)
+
+    if not groups:
+        return {}
+
+    result: Dict[str, List[Constant]] = {}
+    for typename, constants in groups.items():
+        # Find non-array, non-sequence members with matching BasicType
+        matching_fields = [
+            m
+            for m in msg.structure.members
+            if isinstance(m.type, BasicType) and m.type.typename == typename
+        ]
+        if len(matching_fields) == 1:
+            sorted_constants = sorted(constants, key=lambda c: c.value)
+            result[matching_fields[0].name] = sorted_constants
+
+    return result
+
+
+def to_pydantic_enum_type(constants: List[Constant]) -> str:
+    """Generate a typing.Literal[...] type annotation from a list of Constants."""
+    values = ", ".join(repr(c.value) for c in constants)
+    return "typing.Literal[{}]".format(values)
+
+
+def to_pydantic_enum_default(constants: List[Constant], type_: AbstractType) -> str:
+    """Generate a Field() expression with enumNames for a Literal-typed enum field."""
+    names = [c.name for c in constants]
+    values = [c.value for c in constants]
+
+    # Use the type's natural default if it's a valid enum value, otherwise first constant
+    basic_type = get_basic_python_type(type_)
+    natural_default = (
+        {"bool": False, "int": 0, "float": 0.0, "str": "", "bytes": b""}.get(basic_type)
+        if basic_type
+        else None
+    )
+
+    default = natural_default if natural_default in values else values[0]
+
+    return 'Field(default={}, json_schema_extra={{"enumNames": {}}})'.format(
+        repr(default), repr(names)
     )
 
 

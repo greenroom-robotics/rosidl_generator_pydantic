@@ -228,6 +228,56 @@ def constant_msg() -> Message:
 
 
 @pytest.fixture
+def ambiguous_constants_msg() -> Message:
+    """A message with constants but two fields of the same type (ambiguous mapping)."""
+    return make_message(
+        ["my_pkg", "msg"],
+        "AmbiguousMsg",
+        [
+            make_member("uint8", "status"),
+            make_member("uint8", "priority"),
+        ],
+        constants=[
+            Constant("OK", BasicType("uint8"), 0),
+            Constant("ERROR", BasicType("uint8"), 1),
+        ],
+    )
+
+
+@pytest.fixture
+def multi_group_constants_msg() -> Message:
+    """A message with two constant groups, each matching one field."""
+    return make_message(
+        ["my_pkg", "msg"],
+        "MultiGroupMsg",
+        [
+            make_member("uint8", "status"),
+            make_member("int32", "mode"),
+        ],
+        constants=[
+            Constant("OK", BasicType("uint8"), 0),
+            Constant("ERROR", BasicType("uint8"), 1),
+            Constant("MANUAL", BasicType("int32"), 0),
+            Constant("AUTO", BasicType("int32"), 1),
+        ],
+    )
+
+
+@pytest.fixture
+def no_matching_field_msg() -> Message:
+    """A message with uint8 constants but only a string field (no match)."""
+    return make_message(
+        ["my_pkg", "msg"],
+        "NoMatchMsg",
+        [Member(UnboundedString(), "label")],
+        constants=[
+            Constant("OK", BasicType("uint8"), 0),
+            Constant("ERROR", BasicType("uint8"), 1),
+        ],
+    )
+
+
+@pytest.fixture
 def simple_srv() -> Service:
     """A service with basic request/response."""
     return make_service(

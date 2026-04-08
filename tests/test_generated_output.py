@@ -580,3 +580,73 @@ class TestSerializationRoundTrip:
         json_str = original.model_dump_json()
         restored = ns["Msg"].model_validate_json(json_str)
         assert restored.val == 42
+
+
+# ---------------------------------------------------------------------------
+# Enum (Literal + enumNames) integration tests
+# ---------------------------------------------------------------------------
+
+
+class TestGeneratedEnumSchema:
+    """Verify Literal-typed enum fields produce correct JSON schemas with enumNames."""
+
+    def _build_enum_source(self) -> str:
+        return build_model_source(
+            "StatusMsg",
+            [
+                (
+                    "status",
+                    "typing.Literal[0, 1]",
+                    "Field(default=0, json_schema_extra={'enumNames': ['OK', 'ERROR']})",
+                ),
+            ],
+            constants=[("OK", "int", 0), ("ERROR", "int", 1)],
+        )
+
+    def test_schema_has_enum_and_enum_names(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        schema = ns["StatusMsg"].model_json_schema()
+        prop = schema["properties"]["status"]
+        assert prop["enum"] == [0, 1]
+        assert prop["enumNames"] == ["OK", "ERROR"]
+        assert prop["default"] == 0
+
+    def test_rejects_invalid_value(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        with pytest.raises(ns["ValidationError"]):
+            ns["StatusMsg"](status=2)
+
+    def test_accepts_valid_values(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        assert ns["StatusMsg"](status=0).status == 0
+        assert ns["StatusMsg"](status=1).status == 1
+
+    def test_classvar_constants_accessible(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        assert ns["StatusMsg"].OK == 0
+        assert ns["StatusMsg"].ERROR == 1
+
+    def test_classvar_constants_not_in_schema(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        schema = ns["StatusMsg"].model_json_schema()
+        assert "OK" not in schema.get("properties", {})
+        assert "ERROR" not in schema.get("properties", {})
+
+    def test_default_instantiation(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        instance = ns["StatusMsg"]()
+        assert instance.status == 0
+
+    def test_serialization_round_trip(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        original = ns["StatusMsg"](status=1)
+        data = original.model_dump()
+        restored = ns["StatusMsg"].model_validate(data)
+        assert restored.status == 1
+
+    def test_json_string_round_trip(self) -> None:
+        ns = exec_model(self._build_enum_source())
+        original = ns["StatusMsg"](status=1)
+        json_str = original.model_dump_json()
+        restored = ns["StatusMsg"].model_validate_json(json_str)
+        assert restored.status == 1

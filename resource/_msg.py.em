@@ -15,7 +15,10 @@ from rosidl_parser.definition import (
 from rosidl_generator_pydantic import (
     to_pydantic_type,
     to_pydantic_default_with_constraints,
+    to_pydantic_enum_type,
+    to_pydantic_enum_default,
     get_basic_python_type,
+    get_enum_field_mapping,
     is_namespaced_type,
     is_nested_namespaced_sequence,
     needs_numpy_conversion,
@@ -31,6 +34,8 @@ current_namespace = message.structure.namespaced_type
 msg_name = message.structure.namespaced_type.name
 ros_msg_ref = get_ros_msg_ref(current_namespace)
 
+enum_field_map = get_enum_field_mapping(message)
+
 members = []
 for member in message.structure.members:
     if len(message.structure.members) == 1 and member.name == EMPTY_STRUCTURE_REQUIRED_MEMBER_NAME:
@@ -40,8 +45,13 @@ for member in message.structure.members:
     if member.name in builtin_items:
         noqa_string = '  # noqa: A003'
 
-    pydantic_type = to_pydantic_type(current_namespace, defined_classes, member.type)
-    default_expr = to_pydantic_default_with_constraints(current_namespace, defined_classes, member.type)
+    if member.name in enum_field_map:
+        enum_constants = enum_field_map[member.name]
+        pydantic_type = to_pydantic_enum_type(enum_constants)
+        default_expr = to_pydantic_enum_default(enum_constants, member.type)
+    else:
+        pydantic_type = to_pydantic_type(current_namespace, defined_classes, member.type)
+        default_expr = to_pydantic_default_with_constraints(current_namespace, defined_classes, member.type)
 
     members.append((member.name, member.type, pydantic_type, default_expr, noqa_string))
 
@@ -69,9 +79,7 @@ class @(msg_name)(BaseModel):
 @[if len(message.constants) > 0]@
 
 @[for constant in message.constants]@
-@{
-    const_type = to_pydantic_type(current_namespace, defined_classes, constant.type)
-}@
+@{const_type = to_pydantic_type(current_namespace, defined_classes, constant.type)}@
     @(constant.name): typing.ClassVar[@(const_type)] = @(constant.value)
 @[end for]@
 @[end if]@
@@ -102,10 +110,10 @@ class @(msg_name)(BaseModel):
         return cls(
 @[for name, type_, pydantic_type, default_expr, noqa_string in members]@
 @[  if is_namespaced_type(type_)]@
-@{  pydantic_ref = get_pydantic_ref(type_, current_namespace, defined_classes)}@
+@{pydantic_ref = get_pydantic_ref(type_, current_namespace, defined_classes)}@
             @(name)=@(pydantic_ref).from_msg(msg.@(name)),
 @[  elif is_nested_namespaced_sequence(type_)]@
-@{  pydantic_ref = get_pydantic_ref(type_.value_type, current_namespace, defined_classes)}@
+@{pydantic_ref = get_pydantic_ref(type_.value_type, current_namespace, defined_classes)}@
             @(name)=[@(pydantic_ref).from_msg(item) for item in msg.@(name)],
 @[  elif needs_list_conversion(type_)]@
             @(name)=list(msg.@(name)),
