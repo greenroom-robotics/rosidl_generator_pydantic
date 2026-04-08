@@ -12,16 +12,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job:
-          - runner: 2vcpu-ubuntu-2404
-            arch: amd64
-            ros_distro: kilted
+        ros_distro: [kilted]
 
-    name: Test - ${{ matrix.job.ros_distro }} - ${{ matrix.job.arch }}
-    runs-on: ${{ matrix.job.runner }}
+    name: Test - ${{ matrix.ros_distro }}
+    runs-on: ubuntu-24.04
+    container:
+      image: ros:${{ matrix.ros_distro }}
 
     steps:
-      - uses: Greenroom-Robotics/ros_test_action@main
+      - uses: actions/checkout@v4
+
+      - name: Install test dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq \
+            python3-pip \
+            python3-pytest \
+            ros-${{ matrix.ros_distro }}-rosidl-parser \
+            ros-${{ matrix.ros_distro }}-rosidl-cmake \
+            > /dev/null
+          pip install --break-system-packages --ignore-installed 'pydantic>=2.0'
+
+      - name: Run tests
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.ros_distro }}/setup.bash
+          python3 -m pytest tests/ -v --junit-xml=results/pytest.xml
+
+      - name: Publish Test Report
+        uses: Greenroom-Robotics/action-junit-report@main
+        if: always()
         with:
-          token: ${{ secrets.API_TOKEN_GITHUB }}
-          ros_distro: ${{ matrix.job.ros_distro }}
+          check_name: Test Report
+          report_paths: results/*.xml
+          fail_on_failure: true
