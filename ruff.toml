@@ -1,4 +1,3 @@
-src = ["packages/rosidl_generator_pydantic"]
 line-length = 88
 indent-width = 4
 target-version = "py38"

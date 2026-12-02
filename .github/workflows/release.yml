@@ -17,6 +17,7 @@ jobs:
 
       - uses: greenroom-robotics/mise/.github/actions/release@v9
         with:
+          package-dir: .
           changelog: "false"
           gh-app-client-id: ${{ secrets.GH_APP_CLIENT_ID }}
           gh-app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
