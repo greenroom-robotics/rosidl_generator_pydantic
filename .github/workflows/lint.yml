@@ -1,23 +1,20 @@
 name: Lint
+
 on:
+  workflow_dispatch:
+  pull_request:
   push:
     branches:
       - main
-  pull_request: {}
 
 jobs:
   lint:
-    name: Lint
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.12'
-    - name: Install dev dependencies
-      run: pip install ruff
-    - name: Run linter and formatter
-      run: |
-        ruff format --check
-        ruff check
+    uses: greenroom-robotics/mise/.github/workflows/ci-lint.yml@v9
+    with:
+      runner: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    secrets:
+      gh-app-client-id: ${{ secrets.GH_APP_CLIENT_ID }}
+      gh-app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+      azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+      azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

@@ -1,0 +1,11 @@
+name: gremlin
+on:
+  pull_request_review_comment:
+    types: [created]
+  issue_comment:
+    types: [created]
+
+jobs:
+  gremlin:
+    uses: greenroom-robotics/gremlin-hooks/.github/workflows/gremlin.yml@main
+    secrets: inherit

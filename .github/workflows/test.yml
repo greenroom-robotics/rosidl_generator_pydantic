@@ -7,42 +7,23 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+  id-token: write
+  checks: write
+
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        ros_distro: [kilted]
-
-    name: Test - ${{ matrix.ros_distro }}
-    runs-on: ubuntu-24.04
-    container:
-      image: ros:${{ matrix.ros_distro }}
-
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install test dependencies
-        run: |
-          apt-get update -qq
-          apt-get install -y -qq \
-            python3-pip \
-            python3-pytest \
-            ros-${{ matrix.ros_distro }}-rosidl-parser \
-            ros-${{ matrix.ros_distro }}-rosidl-cmake \
-            > /dev/null
-          pip install --break-system-packages --ignore-installed 'pydantic>=2.0'
-
-      - name: Run tests
-        shell: bash
-        run: |
-          source /opt/ros/${{ matrix.ros_distro }}/setup.bash
-          python3 -m pytest tests/ -v --junit-xml=results/pytest.xml
-
-      - name: Publish Test Report
-        uses: Greenroom-Robotics/action-junit-report@main
-        if: always()
+      - uses: actions/checkout@v6
         with:
-          check_name: Test Report
-          report_paths: results/*.xml
-          fail_on_failure: true
+          fetch-depth: 0
+      - uses: greenroom-robotics/mise/.github/actions/test@v9
+        with:
+          package-dir: .
+          gh-app-client-id: ${{ secrets.GH_APP_CLIENT_ID }}
+          gh-app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

@@ -1,20 +1,26 @@
 name: Tag & Release
-
 on:
   workflow_dispatch:
-    inputs:
-      package:
-        type: choice
-        description: 'If not specified, all packages will be released.'
-        options:
-          - ""
-          - rosidl_generator_pydantic
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
 
 jobs:
   release:
-    uses: Greenroom-Robotics/ros_semantic_release_action/.github/workflows/release.yml@main
-    with:
-      package: ${{ github.event.inputs.package }}
-      public: true
-    secrets:
-      token: ${{ secrets.API_TOKEN_GITHUB }}
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: greenroom-robotics/mise/.github/actions/release@v9
+        with:
+          package-dir: .
+          changelog: "false"
+          gh-app-client-id: ${{ secrets.GH_APP_CLIENT_ID }}
+          gh-app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

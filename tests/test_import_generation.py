@@ -53,7 +53,7 @@ class TestGetImportStatements:
     ) -> None:
         ext = NamespacedType(["std_msgs", "msg"], "Header")
         result = _get_import_statements(current_ns, defined_classes, ext)
-        # Pydantic import is thirdparty, ROS msg import is also thirdparty
+        # Pydantic import is third-party, ROS msg import is also third-party
         for _, is_firstparty in result:
             assert is_firstparty is False
 
