@@ -147,12 +147,18 @@ class Direction(IntEnum):
     UP = 2
 
 class WindlassControl(BaseModel):
+    Direction: ClassVar[Type[Direction]] = Direction
+
     DIRECTION_OFF: ClassVar[int] = 0
     DIRECTION_DOWN: ClassVar[int] = 1
     DIRECTION_UP: ClassVar[int] = 2
 
-    direction: Direction = Field(default=0)
+    direction: Direction = Field(default=Direction.OFF)
 ```
+
+Each enum is also a class attribute of its model, so import the model and use
+`WindlassControl.Direction.UP`. Enum names can repeat across messages, so the generated
+`msg` package does not export them.
 
 The JSON schema includes `enumNames` alongside the enum values:
 ```json

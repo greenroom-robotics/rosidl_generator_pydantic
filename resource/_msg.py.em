@@ -110,6 +110,12 @@ class @(class_name)(@(base_class)):
 
 class @(msg_name)(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
+@[if len(enum_classes) > 0]@
+
+@[for class_name, base_class, members_list in enum_classes]@
+    @(class_name): typing.ClassVar[typing.Type[@(class_name)]] = @(class_name)
+@[end for]@
+@[end if]@
 @[if len(message.constants) > 0]@
 
 @[for constant in message.constants]@

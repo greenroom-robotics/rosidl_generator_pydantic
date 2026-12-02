@@ -574,8 +574,12 @@ def to_pydantic_enum_default(
     )
 
     default = natural_default if natural_default in values else values[0]
+    constant = next(c for c in constants if c.value == default)
 
-    return "Field(default={})".format(repr(default))
+    # The member, not its value: pydantic does not validate defaults
+    return "Field(default={}.{})".format(
+        to_enum_class_name(field_name), _strip_field_prefix(constant.name, field_name)
+    )
 
 
 def append_import_statements_action(
