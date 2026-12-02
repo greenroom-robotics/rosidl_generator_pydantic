@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>rosidl_generator_pydantic</name>
-  <version>0.1.0</version>
+  <version>1.3.0</version>
   <description>Generate Pydantic models for ROS2 interfaces</description>
   <maintainer email="david.revay@greenroomrobotics.com">David Revay</maintainer>
   <license>Apache License 2.0</license>
@@ -20,6 +20,7 @@
   <exec_depend>rosidl_parser</exec_depend>
   <exec_depend>python3-pydantic</exec_depend>
 
+  <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>rmw</test_depend>
   <test_depend>rosidl_cmake</test_depend>
   <test_depend>rosidl_parser</test_depend>
