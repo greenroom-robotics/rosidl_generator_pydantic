@@ -172,7 +172,7 @@ class TestToPydanticEnumDefault:
             Constant("ERROR", BasicType("uint8"), 1),
         ]
         result = to_pydantic_enum_default(constants, BasicType("uint8"), "status")
-        assert "default=0" in result
+        assert result == "Field(default=Status.OK)"
 
     def test_default_uses_first_constant_when_no_natural(self) -> None:
         constants = [
@@ -180,7 +180,7 @@ class TestToPydanticEnumDefault:
             Constant("HIGH", BasicType("uint8"), 20),
         ]
         result = to_pydantic_enum_default(constants, BasicType("uint8"), "level")
-        assert "default=10" in result
+        assert result == "Field(default=Level.LOW)"
 
     def test_no_ge_le_constraints(self) -> None:
         constants = [
@@ -205,7 +205,7 @@ class TestToPydanticEnumDefault:
             Constant("MODE_MAX", UnboundedString(), "max"),
         ]
         result = to_pydantic_enum_default(constants, UnboundedString(), "mode")
-        assert "default='none'" in result
+        assert result == "Field(default=Mode.NONE)"
 
 
 # ---------------------------------------------------------------------------

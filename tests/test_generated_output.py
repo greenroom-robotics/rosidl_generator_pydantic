@@ -12,6 +12,7 @@ then assemble Python source code and exec() it to verify:
 from __future__ import annotations
 
 import textwrap
+import warnings
 from typing import Any, Dict, Set
 
 import pytest
@@ -609,10 +610,12 @@ class TestGeneratedEnumSchema:
         class StatusMsg(BaseModel):
             model_config = ConfigDict(arbitrary_types_allowed=True)
 
+            Status: typing.ClassVar[typing.Type[Status]] = Status
+
             OK: typing.ClassVar[int] = 0
             ERROR: typing.ClassVar[int] = 1
 
-            status: Status = Field(default=0)
+            status: Status = Field(default=Status.OK)
     """)
 
     def _build_enum_ns(self) -> Dict[str, Any]:
@@ -648,10 +651,42 @@ class TestGeneratedEnumSchema:
         assert "OK" not in schema.get("properties", {})
         assert "ERROR" not in schema.get("properties", {})
 
-    def test_default_instantiation(self) -> None:
+    def test_default_is_the_enum_member(self) -> None:
         ns = self._build_enum_ns()
-        instance = ns["StatusMsg"]()
-        assert instance.status == 0
+        assert ns["StatusMsg"]().status is ns["Status"].OK
+
+    def test_default_serializes_without_warnings(self) -> None:
+        ns = self._build_enum_ns()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert ns["StatusMsg"]().model_dump_json() == '{"status":0}'
+
+    def test_enum_attribute_beside_a_field_named_type(self) -> None:
+        # A field named `type` hides the builtin in the class body
+        ns = exec_model(
+            textwrap.dedent("""\
+                from __future__ import annotations
+                import typing
+                from enum import IntEnum
+                from pydantic import BaseModel, Field
+
+                class Type(IntEnum):
+                    UNKNOWN = 0
+
+                class ValueMsg(BaseModel):
+                    Type: typing.ClassVar[typing.Type[Type]] = Type
+
+                    type: Type = Field(default=Type.UNKNOWN)
+            """)
+        )
+        ns["ValueMsg"].model_rebuild(_types_namespace=ns)
+        assert ns["ValueMsg"]().type is ns["Type"].UNKNOWN
+        assert ns["ValueMsg"].Type is ns["Type"]
+
+    def test_enum_is_reachable_from_the_model_and_not_a_field(self) -> None:
+        ns = self._build_enum_ns()
+        assert ns["StatusMsg"].Status is ns["Status"]
+        assert list(ns["StatusMsg"].model_fields) == ["status"]
 
     def test_serialization_round_trip(self) -> None:
         ns = self._build_enum_ns()
@@ -691,11 +726,13 @@ class TestGeneratedStringEnumSchema:
         class ModeMsg(BaseModel):
             model_config = ConfigDict(arbitrary_types_allowed=True)
 
+            Mode: typing.ClassVar[typing.Type[Mode]] = Mode
+
             MODE_NONE: typing.ClassVar[str] = 'none'
             MODE_MANEUVER: typing.ClassVar[str] = 'maneuver'
             MODE_MAX: typing.ClassVar[str] = 'max'
 
-            mode: Mode = Field(default='maneuver')
+            mode: Mode = Field(default=Mode.MANEUVER)
     """)
 
     def _build_string_enum_ns(self) -> Dict[str, Any]:

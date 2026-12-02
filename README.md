@@ -104,6 +104,7 @@ import math
 from pydantic import Field
 from my_package.pydantic.msg import Attitude
 
+
 class StrictAttitude(Attitude):
     roll: float = Field(
         default=0.0,
@@ -119,9 +120,10 @@ class StrictAttitude(Attitude):
         description="Pitch angle",
     )
 
+
 # Validates at construction time
 attitude = StrictAttitude(roll=0.5, pitch=0.1)  # ok
-attitude = StrictAttitude(roll=10.0)             # raises ValidationError
+attitude = StrictAttitude(roll=10.0)  # raises ValidationError
 ```
 
 ### Enum support for constants
@@ -141,18 +143,26 @@ The generator produces:
 ```python
 from enum import IntEnum
 
+
 class Direction(IntEnum):
     OFF = 0
     DOWN = 1
     UP = 2
 
+
 class WindlassControl(BaseModel):
+    Direction: ClassVar[Type[Direction]] = Direction
+
     DIRECTION_OFF: ClassVar[int] = 0
     DIRECTION_DOWN: ClassVar[int] = 1
     DIRECTION_UP: ClassVar[int] = 2
 
-    direction: Direction = Field(default=0)
+    direction: Direction = Field(default=Direction.OFF)
 ```
+
+Each enum is also a class attribute of its model, so import the model and use
+`WindlassControl.Direction.UP`. Enum names can repeat across messages, so the generated
+`msg` package does not export them.
 
 The JSON schema includes `enumNames` alongside the enum values:
 ```json
@@ -198,6 +208,7 @@ For a ROS message like `geometry_msgs/msg/Vector3`, the generator produces:
 from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 import geometry_msgs.msg
+
 
 class Vector3(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)

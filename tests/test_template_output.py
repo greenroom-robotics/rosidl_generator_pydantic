@@ -98,6 +98,14 @@ def render_msg_class(message: Message, defined_classes: Set[str]) -> str:
     lines.append(f"class {msg_name}(BaseModel):")
     lines.append("    model_config = ConfigDict(arbitrary_types_allowed=True)")
 
+    # Enum classes as class attributes, so they are reachable from the model
+    if enum_classes:
+        lines.append("")
+        for class_name, _, _ in enum_classes:
+            lines.append(
+                f"    {class_name}: typing.ClassVar[typing.Type[{class_name}]] = {class_name}"
+            )
+
     # Constants
     if hasattr(message, "constants") and message.constants:
         lines.append("")
@@ -207,10 +215,12 @@ class TestConstantMsgOutput:
             class StatusMsg(BaseModel):
                 model_config = ConfigDict(arbitrary_types_allowed=True)
 
+                Status: typing.ClassVar[typing.Type[Status]] = Status
+
                 OK: typing.ClassVar[int] = 0
                 ERROR: typing.ClassVar[int] = 1
 
-                status: Status = Field(default=0)
+                status: Status = Field(default=Status.OK)
 
                 def to_msg(self) -> my_pkg.msg.StatusMsg:
                     msg = my_pkg.msg.StatusMsg()
@@ -260,13 +270,16 @@ class TestConstantMsgOutput:
             class MultiGroupMsg(BaseModel):
                 model_config = ConfigDict(arbitrary_types_allowed=True)
 
+                Status: typing.ClassVar[typing.Type[Status]] = Status
+                Mode: typing.ClassVar[typing.Type[Mode]] = Mode
+
                 OK: typing.ClassVar[int] = 0
                 ERROR: typing.ClassVar[int] = 1
                 MANUAL: typing.ClassVar[int] = 0
                 AUTO: typing.ClassVar[int] = 1
 
-                status: Status = Field(default=0)
-                mode: Mode = Field(default=0)
+                status: Status = Field(default=Status.OK)
+                mode: Mode = Field(default=Mode.MANUAL)
 
                 def to_msg(self) -> my_pkg.msg.MultiGroupMsg:
                     msg = my_pkg.msg.MultiGroupMsg()
@@ -295,11 +308,13 @@ class TestStringConstantMsgOutput:
             class ModeMsg(BaseModel):
                 model_config = ConfigDict(arbitrary_types_allowed=True)
 
+                Mode: typing.ClassVar[typing.Type[Mode]] = Mode
+
                 MODE_NONE: typing.ClassVar[str] = 'none'
                 MODE_MANEUVER: typing.ClassVar[str] = 'maneuver'
                 MODE_MAX: typing.ClassVar[str] = 'max'
 
-                mode: Mode = Field(default='maneuver')
+                mode: Mode = Field(default=Mode.MANEUVER)
 
                 def to_msg(self) -> my_pkg.msg.ModeMsg:
                     msg = my_pkg.msg.ModeMsg()
