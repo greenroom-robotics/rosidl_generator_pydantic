@@ -2,11 +2,6 @@ import os
 import pathlib
 from typing import Dict, List, Optional, Set, Tuple
 
-from rosidl_pycommon import (
-    convert_camel_case_to_lower_case_underscore,
-    generate_files,
-    read_generator_arguments,
-)
 from rosidl_parser.definition import (
     AbstractGenericString,
     AbstractNestedType,
@@ -24,6 +19,11 @@ from rosidl_parser.definition import (
     Service,
 )
 from rosidl_parser.parser import parse_idl_file
+from rosidl_pycommon import (
+    convert_camel_case_to_lower_case_underscore,
+    generate_files,
+    read_generator_arguments,
+)
 
 # ROS IDL BasicType.typename -> Python types
 # NOTE: BasicType only accepts names from rosidl_parser.definition.BASIC_TYPES
